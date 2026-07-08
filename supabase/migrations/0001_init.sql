@@ -101,3 +101,15 @@ insert into status_logs (submission_id, old_status, new_status, changed_by) valu
   ('a1000000-0000-0000-0000-000000000001', 'received', 'in_progress', 'builder'),
   ('a1000000-0000-0000-0000-000000000003', 'received', 'in_progress', 'builder'),
   ('a1000000-0000-0000-0000-000000000003', 'in_progress', 'ready', 'builder');
+
+insert into storage.buckets (id, name, public)
+values ('legacy-photos', 'legacy-photos', true)
+on conflict (id) do update set public = excluded.public;
+
+drop policy if exists "legacy_photos_v1_read" on storage.objects;
+create policy "legacy_photos_v1_read" on storage.objects
+  for select using (bucket_id = 'legacy-photos');
+
+drop policy if exists "legacy_photos_v1_write" on storage.objects;
+create policy "legacy_photos_v1_write" on storage.objects
+  for all using (bucket_id = 'legacy-photos') with check (bucket_id = 'legacy-photos');
