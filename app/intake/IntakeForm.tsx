@@ -11,12 +11,19 @@ const prompts = [
   "What do you want future generations to know about you?",
 ];
 
+const MAX_PHOTOS = 50;
+
 type Details = {
   full_name: string;
   email: string;
   birth_year: string;
   location: string;
   product_type: ProductType;
+};
+
+type UploadedPhoto = {
+  url: string;
+  caption: string;
 };
 
 export function IntakeForm() {
@@ -31,7 +38,7 @@ export function IntakeForm() {
     location: "",
     product_type: "album",
   });
-  const [photoUrl, setPhotoUrl] = useState("");
+  const [uploadedPhotos, setUploadedPhotos] = useState<UploadedPhoto[]>([]);
   const [photoCaption, setPhotoCaption] = useState("");
   const [memoryAnswers, setMemoryAnswers] = useState<string[]>(["", "", ""]);
   const [error, setError] = useState("");
@@ -71,44 +78,62 @@ export function IntakeForm() {
     setStep(1);
   }
 
-  async function handlePhoto(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+  async function handlePhotos(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
     setError("");
-    if (!file || !submissionId) return;
-    if (!file.type.startsWith("image/")) {
+    if (files.length === 0 || !submissionId) return;
+    if (uploadedPhotos.length + files.length > MAX_PHOTOS) {
+      setError(`You can upload a maximum of ${MAX_PHOTOS} pictures for one legacy project.`);
+      event.target.value = "";
+      return;
+    }
+
+    const nonImage = files.find((file) => !file.type.startsWith("image/"));
+    if (nonImage) {
       setError("Please upload an image file.");
+      event.target.value = "";
       return;
     }
 
     setIsSaving(true);
-    const extension = file.name.split(".").pop() ?? "jpg";
-    const path = `${submissionId}/${Date.now()}.${extension}`;
-    const { error: uploadError } = await supabase.storage.from("legacy-photos").upload(path, file, {
-      cacheControl: "3600",
-      upsert: false,
-    });
+    const savedPhotos: UploadedPhoto[] = [];
 
-    let publicUrl = "";
-    if (!uploadError) {
-      publicUrl = supabase.storage.from("legacy-photos").getPublicUrl(path).data.publicUrl;
-    } else {
-      publicUrl = await readFileAsDataUrl(file);
+    for (const [index, file] of files.entries()) {
+      const extension = file.name.split(".").pop() ?? "jpg";
+      const path = `${submissionId}/${Date.now()}-${index}.${extension}`;
+      const { error: uploadError } = await supabase.storage.from("legacy-photos").upload(path, file, {
+        cacheControl: "3600",
+        upsert: false,
+      });
+
+      let publicUrl = "";
+      if (!uploadError) {
+        publicUrl = supabase.storage.from("legacy-photos").getPublicUrl(path).data.publicUrl;
+      } else {
+        publicUrl = await readFileAsDataUrl(file);
+      }
+
+      const caption = photoCaption || file.name;
+      const { error: photoError } = await supabase.from("photos").insert({
+        submission_id: submissionId,
+        storage_url: publicUrl,
+        caption,
+        decade: `Photo ${uploadedPhotos.length + savedPhotos.length + 1}`,
+      });
+
+      if (photoError) {
+        setIsSaving(false);
+        setError(photoError.message);
+        event.target.value = "";
+        return;
+      }
+
+      savedPhotos.push({ url: publicUrl, caption });
     }
-
-    const { error: photoError } = await supabase.from("photos").insert({
-      submission_id: submissionId,
-      storage_url: publicUrl,
-      caption: photoCaption || file.name,
-      decade: "First upload",
-    });
 
     setIsSaving(false);
-    if (photoError) {
-      setError(photoError.message);
-      return;
-    }
-
-    setPhotoUrl(publicUrl);
+    setUploadedPhotos((current) => [...current, ...savedPhotos]);
+    event.target.value = "";
   }
 
   async function saveMemories() {
@@ -207,26 +232,30 @@ export function IntakeForm() {
       {step === 1 ? (
         <section className="form-panel">
           <div className="field">
-            <label htmlFor="caption">Photo caption</label>
+            <label htmlFor="caption">Shared caption for this batch</label>
             <input id="caption" value={photoCaption} onChange={(event) => setPhotoCaption(event.target.value)} placeholder="Grandma at the lake, 1972" />
           </div>
           <div className="field">
-            <label htmlFor="photo">Upload one photo</label>
-            <input id="photo" type="file" accept="image/*" onChange={handlePhoto} />
-            <p className="field-hint">If the Supabase bucket is not created yet, this demo keeps the image attached to the submission so the flow still works.</p>
+            <label htmlFor="photo">Upload pictures</label>
+            <input id="photo" type="file" accept="image/*" multiple onChange={handlePhotos} />
+            <p className="field-hint">
+              Add up to {MAX_PHOTOS} pictures. You have uploaded {uploadedPhotos.length} of {MAX_PHOTOS}.
+            </p>
           </div>
-          {photoUrl ? (
+          {uploadedPhotos.length > 0 ? (
             <div className="photo-grid">
-              <figure className="photo-tile">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photoUrl} alt="Uploaded preview" />
-                <p>{photoCaption || "Uploaded photo"}</p>
-              </figure>
+              {uploadedPhotos.map((photo, index) => (
+                <figure className="photo-tile" key={`${photo.url}-${index}`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photo.url} alt={photo.caption || `Uploaded picture ${index + 1}`} />
+                  <p>{photo.caption || `Uploaded picture ${index + 1}`}</p>
+                </figure>
+              ))}
             </div>
           ) : null}
           <div className="form-actions">
             <button className="button secondary" onClick={() => setStep(0)}>Back</button>
-            <button className="button primary" disabled={!photoUrl || isSaving} onClick={() => setStep(2)}>Next</button>
+            <button className="button primary" disabled={uploadedPhotos.length === 0 || isSaving} onClick={() => setStep(2)}>Next</button>
           </div>
         </section>
       ) : null}
@@ -256,7 +285,7 @@ export function IntakeForm() {
           <div className="review-list">
             <div className="review-item"><strong>Name</strong><p>{details.full_name}</p></div>
             <div className="review-item"><strong>Project</strong><p>{details.product_type === "album" ? "Legacy Album" : "Legacy Video"}</p></div>
-            <div className="review-item"><strong>Photo</strong><p>{photoCaption || "1 uploaded photo"}</p></div>
+            <div className="review-item"><strong>Photos</strong><p>{uploadedPhotos.length} uploaded picture{uploadedPhotos.length === 1 ? "" : "s"}</p></div>
             <div className="review-item"><strong>First memory</strong><p>{memoryAnswers.find(Boolean)}</p></div>
           </div>
           <div className="form-actions">
