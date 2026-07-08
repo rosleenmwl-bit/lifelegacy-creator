@@ -1,41 +1,36 @@
-# vibe-stack-supabase
+# LifeLegacy Creator
 
-Next.js 15 + Supabase starter for shipping vibe-coded apps fast. Clone, provision, build.
+Live URL: https://lifelegacy-creator.vercel.app
+
+LifeLegacy Creator is a working legacy album and video intake app built with Next.js, Supabase, and Vercel. Visitors can submit project details, attach a photo, answer memory prompts, and land on a real submission detail page. Builders can review every submission, advance its status, inspect AI draft copy, and keep an audit trail of status changes.
+
+## Case Study
+
+The goal was to turn a portfolio demo into a real intake system instead of an auth shell or empty dashboard. The app now opens with seeded Supabase submissions, supports a guided multi-step intake, saves photos and memories, and reflects new work on the dashboard immediately. It also includes graceful AI draft generation and builder review controls so the product still works when OpenAI is unavailable.
 
 ## Stack
 
 | Layer | Choice |
 |---|---|
-| Framework | Next.js 15 (App Router, React 19, Server Actions) |
-| Language | TypeScript strict |
-| Styles | Tailwind CSS v4 (CSS-first, no config file) |
-| Auth + DB | Supabase (`@supabase/ssr`) |
-| Package manager | Bun |
+| Framework | Next.js 15 App Router |
+| Language | TypeScript |
+| Database | Supabase Postgres |
+| Storage | Supabase Storage bucket `legacy-photos` |
+| AI | OpenAI-compatible server route with rule-based fallback |
 | Deploy | Vercel |
 
-## Quick start
+## Local Run
 
 ```bash
-bun install
-cp .env.example .env.local   # fill in your Supabase keys
-bun dev
+pnpm install
+vercel env pull .env.local
+pnpm build
+pnpm dev
 ```
 
-Open http://localhost:3000. Edit `app/page.tsx` to start building.
+## Verification
 
-## Provisioning a new project
-
-Use the `/new-vibe-project <name>` skill (see `claude-dotfiles` repo) which:
-1. Clones this template and renames it
-2. Creates a new GitHub repo and pushes
-3. Creates a Supabase project and injects URL + anon key
-4. Creates a Vercel project linked to the GitHub repo
-5. Triggers first deploy and returns the preview URL
-
-## Working with AI
-
-See [CLAUDE.md](CLAUDE.md) for conventions. This repo is pre-wired for gstack — start with `/office-hours`.
-
-## Switching to Neon
-
-If you need Postgres without Supabase (e.g. prefer Drizzle ORM + Clerk for auth), a `vibe-stack-neon` variant is planned. For now: fork this and swap `@supabase/ssr` for `drizzle-orm` + `@neondatabase/serverless`, add Clerk or NextAuth.
+- Homepage loads seeded submissions from Supabase with no login prompt.
+- `/intake` creates a submission, saves a photo record and memory rows, and redirects to detail.
+- `/submissions/[id]` shows details, photos, memories, AI drafts, status, and audit log.
+- Builder status updates persist and write `status_logs`.
